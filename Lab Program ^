@@ -1,0 +1,65 @@
+import plotly.express as px
+import plotly.graph_objects as go
+import pandas as pd
+
+# 1. Load the multi-variable Iris dataset
+df = px.data.iris()
+
+# 2. Find key statistics for annotations (e.g., maximum petal length)
+max_petal_row = df.loc[df['petal_length'].idxmax()]
+max_x = max_petal_row['petal_length']
+max_y = max_petal_row['petal_width']
+max_species = max_petal_row['species']
+
+# 3. Create an interactive Scatter Plot with Plotly Express
+fig = px.scatter(
+    df, 
+    x='petal_length', 
+    y='petal_width', 
+    color='species', 
+    hover_data=['sepal_length', 'sepal_width'],
+    title='Iris Petal Dimensions & Feature Patterns'
+)
+
+# 4. Add a shape annotation (e.g., highlighting the Setosa cluster)
+fig.add_shape(
+    type="rect",
+    x0=0.9, y0=0.0, x1=2.1, y1=0.7,
+    line=dict(color="RoyalBlue", width=2, dash="dash"),
+    fillcolor="LightSkyBlue",
+    opacity=0.3,
+    xref="x", yref="y"
+)
+
+# 5. Add a text annotation pointing to the highlighted cluster
+fig.add_annotation(
+    x=1.5, y=0.8,
+    text="Setosa Cluster<br>(distinctly small petals)",
+    showarrow=True,
+    arrowhead=1,
+    ax=0,
+    ay=-40,
+    font=dict(color="RoyalBlue")
+)
+
+# 6. Add another text annotation pointing to the absolute maximum peak (outlier/maximum)
+fig.add_annotation(
+    x=max_x, y=max_y,
+    text=f"Max Petal Length: {max_x} ({max_species})",
+    showarrow=True,
+    arrowhead=2,
+    arrowcolor="red",
+    ax=-60,
+    ay=-30,
+    font=dict(color="red")
+)
+
+# 7. Customize layout and display the interactive chart
+fig.update_layout(
+    xaxis_title='Petal Length (cm)',
+    yaxis_title='Petal Width (cm)',
+    legend_title='Species',
+    template='plotly_white'
+)
+
+fig.show()
