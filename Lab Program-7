@@ -1,0 +1,202 @@
+# Install required packages for running Dash in Colab
+!pip install dash pandas plotly numpy
+
+import dash
+from dash import dcc, html
+from dash.dependencies import Input, Output
+import pandas as pd
+import numpy as np
+import plotly.express as px
+import plotly.graph_objects as go
+
+# =============================================================================
+# 1. GENERATE SYNTHETIC RETAIL DATA
+# =============================================================================
+np.random.seed(42)
+n_rows = 1000
+
+states = ['CA', 'TX', 'NY', 'FL', 'IL', 'PA', 'OH', 'GA', 'NC', 'MI']
+categories = ['Electronics', 'Furniture', 'Office Supplies', 'Apparel']
+sub_categories = {
+    'Electronics': ['Phones', 'Laptops', 'Accessories'],
+    'Furniture': ['Chairs', 'Tables', 'Bookcases'],
+    'Office Supplies': ['Paper', 'Art', 'Binders'],
+    'Apparel': ['Shirts', 'Shoes', 'Pants']
+}
+
+dates = pd.date_range(start='2023-01-01', end='2023-12-31', freq='D')
+
+data = {
+    'Order_Date': np.random.choice(dates, n_rows),
+    'State': np.random.choice(states, n_rows),
+    'Category': np.random.choice(categories, n_rows),
+    'Sales': np.random.uniform(10, 1500, n_rows),
+    'Discount': np.random.uniform(0, 0.3, n_rows),
+    'Quantity': np.random.randint(1, 10, n_rows)
+}
+
+df = pd.DataFrame(data)
+df['Sub_Category'] = df['Category'].apply(lambda cat: np.random.choice(sub_categories[cat]))
+# Profit calculation with some negative margins to simulate real scenarios
+df['Profit'] = df['Sales'] * np.random.uniform(-0.1, 0.4, n_rows) - (df['Sales'] * df['Discount'])
+
+# =============================================================================
+# 2. DEFINE THE DASH APP
+# =============================================================================
+app = dash.Dash(__name__)
+
+app.layout = html.Div(style={'fontFamily': 'Arial, sans-serif', 'backgroundColor': '#f4f6f9', 'padding': '20px'},
+    children=[
+        # Header
+        html.Div([
+            html.H1("Interactive Retail Analytics Dashboard", style={'textAlign': 'center', 'color': '#2c3e50', 'marginBottom': '5px'}),
+            html.P("Analyze sales performance, profitability, products, and geography.", style={'textAlign': 'center', 'color': '#7f8c8d', 'fontSize': '16px'})
+        ], style={'marginBottom': '25px'}),
+
+        # Filters Row
+        html.Div([
+            html.Div([
+                html.Label("Select Product Category:", style={'fontWeight': 'bold', 'color': '#34495e'}),
+                dcc.Dropdown(
+                    id='category-dropdown',
+                    options=[{'label': 'All Categories', 'value': 'All'}] + [{'label': c, 'value': c} for c in categories],
+                    value='All',
+                    clearable=False,
+                    style={'marginTop': '5px'}
+                )
+            ], style={'width': '48%', 'display': 'inline-block'}),
+            html.Div([
+                html.Label("Select State:", style={'fontWeight': 'bold', 'color': '#34495e'}),
+                dcc.Dropdown(
+                    id='state-dropdown',
+                    options=[{'label': 'All States', 'value': 'All'}] + [{'label': s, 'value': s} for s in sorted(states)],
+                    value='All',
+                    clearable=False,
+                    style={'marginTop': '5px'}
+                )
+            ], style={'width': '48%', 'float': 'right', 'display': 'inline-block'})
+        ], style={'backgroundColor': 'white', 'padding': '20px', 'borderRadius': '8px', 'boxShadow': '0 4px 6px rgba(0,0,0,0.1)', 'marginBottom': '25px'}),
+
+        # KPIs Row
+        html.Div(id='kpi-container', style={'display': 'flex', 'justifyContent': 'space-between', 'marginBottom': '25px'}),
+
+        # Visualizations - Grid Layout
+        html.Div([
+            # Row 1
+            html.Div([
+                html.Div([dcc.Graph(id='line-sales-trend')], style={'width': '58%', 'display': 'inline-block', 'backgroundColor': 'white', 'padding': '15px', 'borderRadius': '8px', 'boxShadow': '0 4px 6px rgba(0,0,0,0.05)'}),
+                html.Div([dcc.Graph(id='bar-stacked-subcategory')], style={'width': '38%', 'float': 'right', 'display': 'inline-block', 'backgroundColor': 'white', 'padding': '15px', 'borderRadius': '8px', 'boxShadow': '0 4px 6px rgba(0,0,0,0.05)'})
+            ], style={'marginBottom': '25px', 'overflow': 'hidden'}),
+            
+            # Row 2
+            html.Div([
+                html.Div([dcc.Graph(id='treemap-hierarchy')], style={'width': '48%', 'display': 'inline-block', 'backgroundColor': 'white', 'padding': '15px', 'borderRadius': '8px', 'boxShadow': '0 4px 6px rgba(0,0,0,0.05)'}),
+                html.Div([dcc.Graph(id='scatter-sales-profit')], style={'width': '48%', 'float': 'right', 'display': 'inline-block', 'backgroundColor': 'white', 'padding': '15px', 'borderRadius': '8px', 'boxShadow': '0 4px 6px rgba(0,0,0,0.05)'})
+            ], style={'marginBottom': '25px', 'overflow': 'hidden'}),
+
+            # Row 3 (Choropleth Map)
+            html.Div([
+                html.Div([dcc.Graph(id='choropleth-us-map')], style={'backgroundColor': 'white', 'padding': '20px', 'borderRadius': '8px', 'boxShadow': '0 4px 6px rgba(0,0,0,0.05)'})
+            ])
+        ])
+    ]
+)
+
+# =============================================================================
+# 3. DASHBOARD CALLBACKS FOR INTERACTIVITY
+# =============================================================================
+@app.callback(
+    [Output('kpi-container', 'children'),
+     Output('line-sales-trend', 'figure'),
+     Output('bar-stacked-subcategory', 'figure'),
+     Output('treemap-hierarchy', 'figure'),
+     Output('scatter-sales-profit', 'figure'),
+     Output('choropleth-us-map', 'figure')],
+    [Input('category-dropdown', 'value'),
+     Input('state-dropdown', 'value')]
+)
+def update_dashboard(selected_category, selected_state):
+    # Filter data
+    filtered_df = df.copy()
+    if selected_category != 'All':
+        filtered_df = filtered_df[filtered_df['Category'] == selected_category]
+    if selected_state != 'All':
+        filtered_df = filtered_df[filtered_df['State'] == selected_state]
+
+    # Calculate KPI values
+    total_sales = filtered_df['Sales'].sum()
+    total_profit = filtered_df['Profit'].sum()
+    avg_discount = filtered_df['Discount'].mean() * 100
+    profit_margin = (total_profit / total_sales * 100) if total_sales > 0 else 0
+
+    # Generate KPI HTML layout
+    kpis = [
+        html.Div([
+            html.H4("Total Sales", style={'margin': '0', 'color': '#7f8c8d', 'fontSize': '14px'}),
+            html.H2(f"${total_sales:,.2f}", style={'margin': '5px 0 0 0', 'color': '#2c3e50'})
+        ], style={'backgroundColor': 'white', 'padding': '15px 25px', 'borderRadius': '8px', 'width': '22%', 'boxShadow': '0 4px 6px rgba(0,0,0,0.05)', 'textAlign': 'center'}),
+        html.Div([
+            html.H4("Total Profit", style={'margin': '0', 'color': '#7f8c8d', 'fontSize': '14px'}),
+            html.H2(f"${total_profit:,.2f}", style={'margin': '5px 0 0 0', 'color': '#27ae60' if total_profit >= 0 else '#c0392b'})
+        ], style={'backgroundColor': 'white', 'padding': '15px 25px', 'borderRadius': '8px', 'width': '22%', 'boxShadow': '0 4px 6px rgba(0,0,0,0.05)', 'textAlign': 'center'}),
+        html.Div([
+            html.H4("Profit Margin", style={'margin': '0', 'color': '#7f8c8d', 'fontSize': '14px'}),
+            html.H2(f"{profit_margin:.1f}%", style={'margin': '5px 0 0 0', 'color': '#2980b9'})
+        ], style={'backgroundColor': 'white', 'padding': '15px 25px', 'borderRadius': '8px', 'width': '22%', 'boxShadow': '0 4px 6px rgba(0,0,0,0.05)', 'textAlign': 'center'}),
+        html.Div([
+            html.H4("Average Discount", style={'margin': '0', 'color': '#7f8c8d', 'fontSize': '14px'}),
+            html.H2(f"{avg_discount:.1f}%", style={'margin': '5px 0 0 0', 'color': '#e67e22'})
+        ], style={'backgroundColor': 'white', 'padding': '15px 25px', 'borderRadius': '8px', 'width': '22%', 'boxShadow': '0 4px 6px rgba(0,0,0,0.05)', 'textAlign': 'center'})
+    ]
+
+    # 1. Line Chart: Sales and Profit Trends over time (grouped by Month)
+    trend_df = filtered_df.copy()
+    trend_df['Month'] = trend_df['Order_Date'].dt.to_period('M').astype(str)
+    trend_monthly = trend_df.groupby('Month')[['Sales', 'Profit']].sum().reset_index()
+    
+    fig_line = go.Figure()
+    fig_line.add_trace(go.Scatter(x=trend_monthly['Month'], y=trend_monthly['Sales'], mode='lines+markers', name='Sales', line=dict(color='#2980b9', width=2)))
+    fig_line.add_trace(go.Scatter(x=trend_monthly['Month'], y=trend_monthly['Profit'], mode='lines+markers', name='Profit', line=dict(color='#2ecc71', width=2)))
+    fig_line.update_layout(title='Monthly Sales & Profit Performance Trend', xaxis_title='Month', yaxis_title='Amount ($)', template='plotly_white', margin=dict(t=40, b=40, l=40, r=40))
+
+    # 2. Stacked Bar Chart: Sub-category Sales Segmented by Profit Performance
+    subcat_df = filtered_df.groupby(['Sub_Category'])[['Sales', 'Profit']].sum().reset_index()
+    fig_bar = px.bar(subcat_df, x='Sub_Category', y='Sales', color='Profit', 
+                     color_continuous_scale='RdYlGn', title='Sub-category Sales & Profitability Distribution')
+    fig_bar.update_layout(template='plotly_white', xaxis_title='Sub-Category', yaxis_title='Sales ($)', margin=dict(t=40, b=40, l=40, r=40))
+
+    # 3. Treemap: Hierarchical view of Sales (Category -> Sub-category)
+    fig_treemap = px.treemap(filtered_df, path=['Category', 'Sub_Category'], values='Sales',
+                             title='Product Hierarchy Sales Share (Category & Sub-Category)',
+                             color_discrete_sequence=px.colors.qualitative.Pastel)
+    fig_treemap.update_layout(margin=dict(t=40, b=20, l=20, r=20))
+
+    # 4. Scatter Plot: Order Sales vs. Profit highlighting Discounts
+    fig_scatter = px.scatter(filtered_df, x='Sales', y='Profit', color='Discount', size='Quantity',
+                             hover_data=['Sub_Category'], color_continuous_scale='Viridis',
+                             title='Order Profitability Analysis (Sales vs. Profit)')
+    fig_scatter.update_layout(template='plotly_white', margin=dict(t=40, b=40, l=40, r=40))
+
+    # 5. Choropleth Map: Geographic Distribution of Retail Sales
+    state_df = filtered_df.groupby('State')[['Sales', 'Profit']].sum().reset_index()
+    fig_map = px.choropleth(
+        state_df,
+        locations='State',
+        locationmode='USA-states',
+        color='Sales',
+        hover_name='State',
+        hover_data=['Profit'],
+        color_continuous_scale='Blues',
+        scope='usa',
+        title='Geographical Sales Performance (US States)'
+    )
+    fig_map.update_layout(margin=dict(t=40, b=20, l=20, r=20))
+
+    return kpis, fig_line, fig_bar, fig_treemap, fig_scatter, fig_map
+
+# =============================================================================
+# 4. RUN THE DASHBOARD IN COLAB INLINE PORT
+# =============================================================================
+if __name__ == '__main__':
+    # Run server inline in the notebook cells
+    app.run_server(mode='inline', port=8050, width="100%", height="950")
