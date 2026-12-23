@@ -1,0 +1,57 @@
+# Import graphviz for visualization
+import graphviz
+
+# Define the transportation network data
+# Format: (Origin, Destination, Mode, Capacity/Importance ['High', 'Medium', 'Low'])
+routes = [
+    ('New York', 'Chicago', 'Rail', 'High'),
+    ('New York', 'Boston', 'Highway', 'High'),
+    ('New York', 'Washington DC', 'Highway', 'High'),
+    ('Chicago', 'Seattle', 'Rail', 'Medium'),
+    ('Chicago', 'Denver', 'Rail', 'High'),
+    ('Chicago', 'Atlanta', 'Highway', 'High'),
+    ('Atlanta', 'Washington DC', 'Highway', 'Medium'),
+    ('Atlanta', 'Miami', 'Highway', 'High'),
+    ('Atlanta', 'Dallas', 'Rail', 'High'),
+    ('Dallas', 'Denver', 'Highway', 'Medium'),
+    ('Dallas', 'Los Angeles', 'Rail', 'High'),
+    ('Denver', 'Los Angeles', 'Rail', 'Medium'),
+    ('Denver', 'Seattle', 'Highway', 'Low'),
+    ('Los Angeles', 'San Francisco', 'Highway', 'High'),
+    ('San Francisco', 'Seattle', 'Highway', 'Medium')
+]
+
+# Create a Graphviz Digraph (Directed Graph)
+dot = graphviz.Digraph(comment='Transportation Network', format='png')
+
+# Set overall graph attributes for better layout
+dot.attr(rankdir='LR', size='10,8', dpi='150')
+dot.attr('node', shape='circle', style='filled', fontname='Helvetica', fontsize='12')
+dot.attr('edge', fontname='Helvetica', fontsize='10')
+
+# Define styles based on node importance (hubs vs peripheral cities)
+# Hubs are nodes with high degrees of connectivity (e.g., Chicago, Atlanta, New York)
+hubs = {'New York', 'Chicago', 'Atlanta', 'Dallas', 'Los Angeles'}
+
+for route in routes:
+    u, v, mode, capacity = route
+    
+    # Style Source Node
+    if u in hubs:
+        dot.node(u, fillcolor='#ffcccb', color='#cc0000', penwidth='2.5', style='filled,bold')
+    else:
+        dot.node(u, fillcolor='#e0f7fa', color='#006064', penwidth='1.0')
+        
+    # Style Destination Node
+    if v in hubs:
+        dot.node(v, fillcolor='#ffcccb', color='#cc0000', penwidth='2.5', style='filled,bold')
+    else:
+        dot.node(v, fillcolor='#e0f7fa', color='#006064', penwidth='1.0')
+        
+    # Style Edges based on capacity and transportation mode
+    edge_color = '#00796b' if mode == 'Rail' else '#d32f2f'
+    edge_style = 'solid' if capacity == 'High' else ('dashed' if capacity == 'Medium' else 'dotted')
+    edge_width = '3.0' if capacity == 'High' else ('1.5' if capacity == 'Medium' else '0.75')
+    
+    dot.edge(u, v, label=f"{mode} ({capacity})", color=edge_color, style=edge_style, penwidth=edge_width)
+
